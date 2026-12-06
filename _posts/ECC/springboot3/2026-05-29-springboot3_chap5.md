@@ -234,14 +234,14 @@ public class Article{ ... }
 
 ![사진8](/assets/img/posts/springboot3/springboot3_chap5_8.png)
 
-3. 오버라이드된 `findAll()` 메서드의 반환 타입을 기본 `Iterable<Article>`에서 하위 구현 클래스 구조인 `ArrayList<Article>` 타입으로 변경하여 재정의한다 .
+3. 오버라이드된 `findAll()` 메서드의 반환 타입을 기본 `Iterable<Article>`에서 하위 구현 클래스 구조인 `ArrayList<Article>` 타입으로 변경하여 재정의한다.
 
 ```java
 @Override
 ArrayList<Article> findAll();
 ```
 
-1. 변경 사항을 저장하고 `ArticleController`로 돌아오면 타입 관계가 충족되어 컴파일 에러 레이아웃이 사라진다. 변수 타입을 명확하게 `ArrayList<Article>`로 선언하여 받거나 상위 계층인 `List<Article>` 구조로 업캐스팅하여 반환받을 수 있다 .
+1. 변경 사항을 저장하고 `ArticleController`로 돌아오면 타입 관계가 충족되어 컴파일 에러 레이아웃이 사라진다. 변수 타입을 명확하게 `ArrayList<Article>`로 선언하여 받거나 상위 계층인 `List<Article>` 구조로 업캐스팅하여 반환받을 수 있다.
 
     ```java
     ArrayList<Article> articleEntityList = articleRepository.findAll();
