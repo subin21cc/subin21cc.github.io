@@ -157,7 +157,7 @@ HTTP 프로토콜은 데이터 전달에 특화된 대표적인 고유의 처리
     INSERT INTO article(id, title, content) VALUES (3, '다다다다', '3333');
     ```
 
-3. **초기화 적재 에러 대응:** 이대로 서버를 재시작하면 콘솔 콘솔창 내에 `ScriptStatementFailedException` 에러 경보가 나타나며 정상 실행에 실패하게 된다. 스프링 부트 2.5 버전 프레임워크부터는 구동 즉시의 `data.sql` 자동 처리를 기본값 정책상 제한하기 때문이다. 이를 영속적으로 가동하고 허가하기 위해 `src > main > resources` 디렉토리 하위의 프로젝트 설정 지표 관리 파일인 `application.properties` 소스 내부를 열어 지연 데이터 소스 활성화 속성을 다음과 같이 수동 기입하여 시스템을 조정한다.
+3. **초기화 적재 에러 대응:** 이대로 서버를 재시작하면 콘솔창 내에 `ScriptStatementFailedException` 에러 경보가 나타나며 정상 실행에 실패하게 된다. 스프링 부트 2.5 버전 프레임워크부터는 구동 즉시의 `data.sql` 자동 처리를 기본값 정책상 제한하기 때문이다. 이를 영속적으로 가동하고 허가하기 위해 `src > main > resources` 디렉토리 하위의 프로젝트 설정 지표 관리 파일인 `application.properties` 소스 내부를 열어 지연 데이터 소스 활성화 속성을 다음과 같이 수동 기입하여 시스템을 조정한다.
 
     ```
     spring.jpa.defer-datasource-initialization=true
