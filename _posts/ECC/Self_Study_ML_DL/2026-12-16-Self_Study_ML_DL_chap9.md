@@ -7,7 +7,7 @@ tags: [ml, dl, python, ecc]
 
 ["혼자 공부하는 머신러닝+딥러닝(개정판)" 도서 바로가기](https://www.hanbit.co.kr/store/books/look.php?p_code=B7077594897)
 
-예제 코드 (저자 제공): [09-2](https://colab.research.google.com/github/rickiepark/hg-mldl2/blob/main/09-2.ipynb)
+예제 코드 (저자 제공): [09-2](https://colab.research.google.com/github/rickiepark/hg-mldl2/blob/main/09-2.ipynb), [09-3](https://colab.research.google.com/github/rickiepark/hg-mldl2/blob/main/09-3.ipynb)
 
 # 9장. 텍스트를 위한 인공 신경망
 
@@ -405,9 +405,269 @@ plt.show()
 
 <hr>
 
+## 09-3. LSTM과 GRU 셀
+
+### LSTM 구조
+
+: Long Short-Term Memory. **단기 기억을 오래 유지**하기 위해 고안된 순환층
+
+- `SimpleRNN`은 타임스텝이 길어지면 앞쪽의 정보가 점점 희석되는 문제가 있다
+- LSTM은 은닉 상태 외에 **셀 상태(cell state)** 라는, 다음 층으로 전달되지 않고 **셀 안에서만 순환하는 값**을 가진다
+- 4개의 작은 신경망(게이트)이 들어 있다
+    - **삭제 게이트**: 셀 상태에서 필요 없는 정보를 지운다
+    - **입력 게이트**: 새로운 정보를 셀 상태에 추가한다
+    - **출력 게이트**: 셀 상태에서 은닉 상태를 만든다
+- 게이트에는 시그모이드, 셀 상태 계산에는 tanh를 사용한다
+
+### LSTM 신경망 훈련하기
+
+```python
+# 실행마다 동일한 결과를 얻기 위해 케라스에 랜덤 시드를 사용하고 텐서플로 연산을 결정적으로 만듭니다.
+import keras
+import tensorflow as tf
+
+keras.utils.set_random_seed(42)
+tf.random.set_seed(42)
+tf.config.experimental.enable_op_determinism()
+```
+
+```python
+from keras.datasets import imdb
+from sklearn.model_selection import train_test_split
+
+(train_input, train_target), (test_input, test_target) = imdb.load_data(
+    num_words=500)
+train_input, val_input, train_target, val_target = train_test_split(
+    train_input, train_target, test_size=0.2, random_state=42)
+```
+
+- 2절과 같이 어휘 500개로 IMDB 데이터를 불러오고 검증 세트를 나눈다
+
+```python
+from keras.preprocessing.sequence import pad_sequences
+
+train_seq = pad_sequences(train_input, maxlen=100)
+val_seq = pad_sequences(val_input, maxlen=100)
+```
+
+```python
+import keras
+
+model_lstm = keras.Sequential()
+model_lstm.add(keras.layers.Input(shape=(100,)))
+model_lstm.add(keras.layers.Embedding(500, 16))
+model_lstm.add(keras.layers.LSTM(8))
+model_lstm.add(keras.layers.Dense(1, activation='sigmoid'))
+model_lstm.summary()
+```
+
+```
+ Total params: 8,809 (34.41 KB)
+```
+
+- LSTM은 작은 셀이 4개 있으므로 `SimpleRNN`보다 파라미터가 **4배** 많다
+    - SimpleRNN 층 200개 × 4 = 800개, 여기에 임베딩 8,000개와 출력층 9개를 더하면 8,809개다
+
+```python
+model_lstm.compile(optimizer='adam', loss='binary_crossentropy',
+                   metrics=['accuracy'])
+checkpoint_cb = keras.callbacks.ModelCheckpoint('best-lstm-model.keras',
+                                                save_best_only=True)
+early_stopping_cb = keras.callbacks.EarlyStopping(patience=3,
+                                                  restore_best_weights=True)
+history = model_lstm.fit(train_seq, train_target, epochs=100, batch_size=64,
+                         validation_data=(val_seq, val_target),
+                         callbacks=[checkpoint_cb, early_stopping_cb])
+```
+
+```python
+import matplotlib.pyplot as plt
+
+plt.plot(history.history['loss'], label='train')
+plt.plot(history.history['val_loss'], label='val')
+plt.xlabel('epoch')
+plt.ylabel('loss')
+plt.legend()
+plt.show()
+```
+
+- 2절의 SimpleRNN보다 과대적합이 억제되면서 손실이 더 낮게 내려간다
+
+<!-- 캡처: LSTM 모델의 손실 곡선
+<!-- ![사진4](/assets/img/posts/Self_Study_ML_DL/Self_Study_ML_DL_chap9_4.png) -->
+-->
+
+### 순환층에 드롭아웃 적용하기
+
+```python
+model_dropout = keras.Sequential()
+model_dropout.add(keras.layers.Input(shape=(100,)))
+model_dropout.add(keras.layers.Embedding(500, 16))
+model_dropout.add(keras.layers.LSTM(8, dropout=0.2))
+model_dropout.add(keras.layers.Dense(1, activation='sigmoid'))
+```
+
+- 순환층은 자체적으로 드롭아웃 기능을 제공한다
+    - `dropout`: 셀의 **입력**에 드롭아웃 적용
+    - `recurrent_dropout`: **순환되는 은닉 상태**에 드롭아웃 적용
+- `dropout=0.2`로 입력의 20%를 드롭아웃한다
+
+```python
+model_dropout.compile(optimizer='adam', loss='binary_crossentropy',
+                      metrics=['accuracy'])
+checkpoint_cb = keras.callbacks.ModelCheckpoint('best-dropout-model.keras',
+                                                save_best_only=True)
+early_stopping_cb = keras.callbacks.EarlyStopping(patience=3,
+                                                  restore_best_weights=True)
+history = model_dropout.fit(train_seq, train_target, epochs=100, batch_size=64,
+                            validation_data=(val_seq, val_target),
+                            callbacks=[checkpoint_cb, early_stopping_cb])
+```
+
+```python
+plt.plot(history.history['loss'], label='train')
+plt.plot(history.history['val_loss'], label='val')
+plt.xlabel('epoch')
+plt.ylabel('loss')
+plt.legend()
+plt.show()
+```
+
+- 훈련 손실과 검증 손실의 간격이 줄어 **과대적합이 억제**되었다
+
+<!-- 캡처: 드롭아웃을 적용한 LSTM의 손실 곡선
+<!-- ![사진5](/assets/img/posts/Self_Study_ML_DL/Self_Study_ML_DL_chap9_5.png) -->
+-->
+
+### 2개의 층을 연결하기
+
+```python
+model_2lstm = keras.Sequential()
+model_2lstm.add(keras.layers.Input(shape=(100,)))
+model_2lstm.add(keras.layers.Embedding(500, 16))
+model_2lstm.add(keras.layers.LSTM(8, dropout=0.2, return_sequences=True))
+model_2lstm.add(keras.layers.LSTM(8, dropout=0.2))
+model_2lstm.add(keras.layers.Dense(1, activation='sigmoid'))
+model_2lstm.summary()
+```
+
+```
+ Total params: 9,353 (36.54 KB)
+```
+
+- 순환층을 쌓을 때는 앞의 층이 **모든 타임스텝의 은닉 상태**를 출력해야 한다 → `return_sequences=True`
+- 마지막 순환층은 마지막 타임스텝의 은닉 상태만 출력한다
+- 두 번째 LSTM 층은 입력이 8개(앞 층 뉴런 수)이므로 4 × (8×8 + 8×8 + 8) = 544개의 파라미터를 가진다
+
+```python
+model_2lstm.compile(optimizer='adam', loss='binary_crossentropy',
+                     metrics=['accuracy'])
+checkpoint_cb = keras.callbacks.ModelCheckpoint('best-2lstm-model.keras',
+                                                save_best_only=True)
+early_stopping_cb = keras.callbacks.EarlyStopping(patience=3,
+                                                  restore_best_weights=True)
+history = model_2lstm.fit(train_seq, train_target, epochs=100, batch_size=64,
+                          validation_data=(val_seq, val_target),
+                          callbacks=[checkpoint_cb, early_stopping_cb])
+```
+
+```python
+plt.plot(history.history['loss'], label='train')
+plt.plot(history.history['val_loss'], label='val')
+plt.xlabel('epoch')
+plt.ylabel('loss')
+plt.legend()
+plt.show()
+```
+
+- 층을 하나 더 쌓아도 과대적합을 잘 제어하면서 손실을 낮췄다
+
+<!-- 캡처: LSTM 2개 층을 연결한 모델의 손실 곡선
+<!-- ![사진6](/assets/img/posts/Self_Study_ML_DL/Self_Study_ML_DL_chap9_6.png) -->
+-->
+
+### GRU 구조
+
+: Gated Recurrent Unit. LSTM을 **간소화**한 순환층
+
+- 작은 셀이 **3개**뿐이고 셀 상태가 따로 없다. 은닉 상태만 순환한다
+- LSTM보다 파라미터가 적어 계산이 빠르면서도 비슷한 성능을 낸다
+
+### GRU 신경망 훈련하기
+
+```python
+model_gru = keras.Sequential()
+model_gru.add(keras.layers.Input(shape=(100,)))
+model_gru.add(keras.layers.Embedding(500, 16))
+model_gru.add(keras.layers.GRU(8, dropout=0.2))
+model_gru.add(keras.layers.Dense(1, activation='sigmoid'))
+model_gru.summary()
+```
+
+```
+ Total params: 8,633 (33.72 KB)
+```
+
+- GRU 층의 파라미터는 624개다. 작은 셀 3개 × 200개 = 600개에, 케라스 GRU 구현에서 셀마다 절편이 하나씩 더 있어 3 × 8 = 24개가 추가된다
+- LSTM(800개)보다 파라미터가 적다
+
+```python
+model_gru.compile(optimizer='adam', loss='binary_crossentropy',
+                  metrics=['accuracy'])
+checkpoint_cb = keras.callbacks.ModelCheckpoint('best-gru-model.keras',
+                                                save_best_only=True)
+early_stopping_cb = keras.callbacks.EarlyStopping(patience=3,
+                                                  restore_best_weights=True)
+history = model_gru.fit(train_seq, train_target, epochs=100, batch_size=64,
+                        validation_data=(val_seq, val_target),
+                        callbacks=[checkpoint_cb, early_stopping_cb])
+```
+
+```python
+plt.plot(history.history['loss'], label='train')
+plt.plot(history.history['val_loss'], label='val')
+plt.xlabel('epoch')
+plt.ylabel('loss')
+plt.legend()
+plt.show()
+```
+
+- GRU도 드롭아웃 덕분에 훈련 손실과 검증 손실의 간격이 크지 않다
+
+```python
+test_seq = pad_sequences(test_input, maxlen=100)
+best_model = keras.models.load_model('best-gru-model.keras')
+best_model.evaluate(test_seq, test_target)
+```
+
+```
+[0.4012424349784851, 0.8189600110054016]
+```
+
+- 테스트 세트도 길이 100으로 맞춘 뒤, 체크포인트로 저장한 최상의 GRU 모델을 불러와 평가했다
+- 테스트 세트에서 약 **0.82** 의 정확도를 얻었다
+
+<!-- 캡처: GRU 모델의 테스트 세트 평가 결과
+<!-- ![사진7](/assets/img/posts/Self_Study_ML_DL/Self_Study_ML_DL_chap9_7.png) -->
+-->
+
+### LSTM과 GRU 셀로 훈련
+
+이번 절의 문제 해결 과정을 정리하면 다음과 같다.
+
+1. **문제 인식**: `SimpleRNN`은 시퀀스가 길어지면 앞쪽 정보를 잃는다
+2. **LSTM 적용**: 셀 상태와 게이트로 정보를 오래 유지 → 손실 곡선이 개선됨
+3. **드롭아웃**: 순환층의 `dropout` 매개변수로 과대적합 억제
+4. **층 쌓기**: `return_sequences=True`로 LSTM 2개를 연결
+5. **GRU**: LSTM을 간소화한 셀로 훈련하고, 최종 테스트 세트 정확도 약 0.82 확인
+
+<hr>
+
 ## 📌 정리
 
 - **순차 데이터**는 순서에 의미가 있어, 이전 정보를 은닉 상태로 기억하는 **순환 신경망**을 사용한다
 - IMDB 리뷰를 `pad_sequences()`로 길이를 맞추고, 원-핫 인코딩 대신 **임베딩 층**을 써서 메모리를 크게 줄였다
+- `SimpleRNN`은 긴 시퀀스에서 앞쪽 정보를 잃는다 → 셀 상태와 게이트를 가진 **LSTM**, 이를 간소화한 **GRU**로 해결한다
+- 순환층의 `dropout`과 `return_sequences`로 과대적합을 억제하고 층을 쌓아 **테스트 정확도 약 0.82** 를 얻었다
 
-**핵심 용어**: 순차 데이터 / 순환 신경망 / 셀 / 은닉 상태 / 타임스텝 / 말뭉치 / 토큰 / 패딩 / 단어 임베딩
+**핵심 용어**: 순차 데이터 / 순환 신경망 / 셀 / 은닉 상태 / 타임스텝 / 말뭉치 / 토큰 / 패딩 / 단어 임베딩 / LSTM / 셀 상태 / GRU
